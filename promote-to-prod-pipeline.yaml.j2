@@ -1,0 +1,38 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: promote-to-prod-pipeline
+  namespace: whats-the-time-pipelines
+spec:
+  params:
+    - name: GITOPS_REPO_URL
+      type: string
+      default: http://{{ gitea_host }}/{{ gitea_username }}/whats-the-time-argoconf.git
+
+  workspaces:
+    - name: gitops-source
+    - name: git-credentials
+
+  tasks:
+    - name: promote-test-to-prod
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: update-gitops-overlay
+          - name: namespace
+            value: whats-the-time-pipelines
+      params:
+        - name: GITOPS_REPO_URL
+          value: $(params.GITOPS_REPO_URL)
+        - name: SOURCE_OVERLAY
+          value: test
+        - name: TARGET_OVERLAY
+          value: prod
+      workspaces:
+        - name: source
+          workspace: gitops-source
+        - name: basic-auth
+          workspace: git-credentials

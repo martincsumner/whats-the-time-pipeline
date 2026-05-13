@@ -1,0 +1,27 @@
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: whats-the-time-run-
+  namespace: whats-the-time-pipelines
+spec:
+  pipelineRef:
+    name: whats-the-time-pipeline
+  taskRunTemplate:
+    serviceAccountName: pipeline
+  workspaces:
+    - name: source
+      volumeClaimTemplate:
+        spec:
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 1Gi
+    - name: git-credentials
+      secret:
+        secretName: whats-the-time-git-secret
+    - name: registry-credentials
+      secret:
+        secretName: whats-the-time-registry-secret
+    - name: gitops-source
+      emptyDir: {}

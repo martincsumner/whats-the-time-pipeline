@@ -1,0 +1,16 @@
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: promote-to-test-run-
+  namespace: whats-the-time-pipelines
+spec:
+  pipelineRef:
+    name: promote-to-test-pipeline
+  taskRunTemplate:
+    serviceAccountName: pipeline
+  workspaces:
+    - name: gitops-source
+      emptyDir: {}
+    - name: git-credentials
+      secret:
+        secretName: whats-the-time-git-secret

@@ -1,0 +1,108 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: whats-the-time-pipeline
+  namespace: whats-the-time-pipelines
+spec:
+  params:
+    - name: GIT_URL
+      type: string
+      default: http://{{ gitea_host }}/{{ gitea_username }}/whats-the-time-app.git
+    - name: GIT_REVISION
+      type: string
+      default: main
+    - name: IMAGE
+      type: string
+      default: {{ quay_image }}
+    - name: GITOPS_REPO_URL
+      type: string
+      default: http://{{ gitea_host }}/{{ gitea_username }}/whats-the-time-argoconf.git
+
+  workspaces:
+    - name: source
+    - name: git-credentials
+    - name: registry-credentials
+    - name: gitops-source
+
+  results:
+    - name: IMAGE_URL
+      description: Fully qualified image URL including digest
+      value: $(tasks.build-and-push.results.IMAGE_URL)
+
+  tasks:
+    - name: fetch-source
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: git-clone
+          - name: namespace
+            value: openshift-pipelines
+      params:
+        - name: URL
+          value: $(params.GIT_URL)
+        - name: REVISION
+          value: $(params.GIT_REVISION)
+        - name: SSL_VERIFY
+          value: "false"
+      workspaces:
+        - name: output
+          workspace: source
+        - name: basic-auth
+          workspace: git-credentials
+
+    - name: build-and-push
+      runAfter:
+        - fetch-source
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: buildah
+          - name: namespace
+            value: openshift-pipelines
+      params:
+        - name: IMAGE
+          value: $(params.IMAGE):$(tasks.fetch-source.results.COMMIT)
+        - name: DOCKERFILE
+          value: ./Dockerfile
+        - name: CONTEXT
+          value: .
+        - name: STORAGE_DRIVER
+          value: vfs
+        - name: TLS_VERIFY
+          value: "true"
+      workspaces:
+        - name: source
+          workspace: source
+        - name: dockerconfig
+          workspace: registry-credentials
+
+    - name: update-dev-overlay
+      runAfter:
+        - build-and-push
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: update-gitops-overlay
+          - name: namespace
+            value: whats-the-time-pipelines
+      params:
+        - name: GITOPS_REPO_URL
+          value: $(params.GITOPS_REPO_URL)
+        - name: TARGET_OVERLAY
+          value: dev
+        - name: IMAGE_DIGEST
+          value: $(tasks.build-and-push.results.IMAGE_DIGEST)
+      workspaces:
+        - name: source
+          workspace: gitops-source
+        - name: basic-auth
+          workspace: git-credentials
